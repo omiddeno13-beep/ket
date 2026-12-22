@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-import html, pathlib
+import html, os, pathlib, re, statistics
 from data_countries import C
 from exp_a import E as _EA
 from exp_b import E as _EB
 from exp_c import E as _EC
 from exp_d import E as _ED
+from deep.context_data import CTX
+import deep_render as dr
 EXP={}
 for _d in (_EA,_EB,_EC,_ED): EXP.update(_d)
 CLUSTER={1:"مزیت‌معین صندوق‌دار (MRF/BRS)",2:"مزیت‌معین ماهانه + اتصال به بیمهٔ عمومی",3:"مزیت‌معین با صندوق ذخیرهٔ در حال انباشت",4:"بیمهٔ اجتماعی چندلایه + پل زودهنگام",5:"مزیت‌معین CARE بدون صندوق",6:"مزیت‌معین بودجه‌ای (PAYG)",7:"مزیت‌معین بودجه‌ای در حساب ویژه (CAS)",8:"مزیت‌معین بودجه‌ای با ضریب کاهنده",9:"گذار به نظام مشارکتی کامل",10:"مزیت‌معین با تمامیت و هم‌پایه‌سازی",11:"مزیت‌معین صندوق‌دار (PSP)",12:"مزیت‌معین بودجه‌ای + تعاونی انباشتی",13:"مزیت‌معین خزانه‌ای (ISSFAM)",14:"گذار DB به DC (ADF Super)",15:"مزیت‌معین → رژیم عمومی",16:"مستمری پایه + صندوق مکمل OYAK",17:"PAYG با انباشت نزد ASABRI",18:"میانگین حقوق → طرح همبستگی SPR",19:"مزیت‌معین کسوری (عضو/دولت)",20:"مشارکت‌معین در PUBLICA + بیمهٔ نظامی",21:"مزیت‌معین بودجه‌ای دو رژیمی",22:"مزیت‌معین نیمه‌سرمایه (صندوق)",23:"مزیت‌معین بودجه‌ای در اصلاح سن",24:"مزیت‌معین مؤسسه‌ای + بودجه ملی",25:"مزیت‌معین بودجه‌ای + مستمری پل",26:"هیبرید نسلی DB/DC (PA16)",27:"مزیت‌معین میانگین خدمت + انباشت سریع",28:"حساب انفرادی SAVER/Premium",29:"مزیت‌معین حکومتی (مدل شارجه)",30:"مستمری عمومی + سن ویژه",31:"کارمند رسمی → حساب APG",32:"مزیت‌معین بودجه‌ای + GPF",33:"مزیت‌معین خاص (CREMIL)",34:"هیبرید LTAT انباشتی + مستمری DB",35:"بیمهٔ اجتماعی دفاعی",36:"مزیت‌معین بودجه‌ای با تبدیل ۵۰٪",37:"مزیت‌معین غیرمشارکتی شاخص‌دار",38:"رسمی بودجه‌ای + قراردادی DC",39:"مزیت‌معین صندوق‌دار (GEPF/PIC)",40:"مزیت‌معین با میانگین‌گیری رو به گسترش"}
@@ -12,9 +14,10 @@ _repl_sorted=sorted(C, key=lambda c:-float(c['repl25']))
 REPL_RANK={c['rank']:i+1 for i,c in enumerate(_repl_sorted)}
 _vals=sorted(float(c['repl25']) for c in C)
 MEDIAN_REPL=(_vals[19]+_vals[20])/2
-ROOT=pathlib.Path('/home/user/book')
+ROOT=pathlib.Path(__file__).resolve().parent
 
 def e(s): return html.escape(str(s), quote=True)
+def gdp_fa(s): return str(s).replace(',', '\u066c').translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))
 def fa_num(x):
     return str(x).replace('0','۰').replace('1','۱').replace('2','۲').replace('3','۳').replace('4','۴').replace('5','۵').replace('6','۶').replace('7','۷').replace('8','۸').replace('9','۹')
 
@@ -119,10 +122,10 @@ def line_chart():
     return ''.join(s)
 
 CSS = r"""
-@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-Regular.ttf') format('truetype');font-weight:400}
-@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-Medium.ttf') format('truetype');font-weight:500}
-@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-Bold.ttf') format('truetype');font-weight:700}
-@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-ExtraBold.ttf') format('truetype');font-weight:800}
+@font-face{font-family:'Vazirmatn';src:url('Vazirmatn-Regular.ttf') format('truetype');font-weight:400}
+@font-face{font-family:'Vazirmatn';src:url('Vazirmatn-Medium.ttf') format('truetype');font-weight:500}
+@font-face{font-family:'Vazirmatn';src:url('Vazirmatn-Bold.ttf') format('truetype');font-weight:700}
+@font-face{font-family:'Vazirmatn';src:url('Vazirmatn-ExtraBold.ttf') format('truetype');font-weight:800}
 *{box-sizing:border-box}
 html{direction:rtl}
 body{font-family:'Vazirmatn',Tahoma,sans-serif;margin:0;color:#1c2733;font-size:13.5px;line-height:1.95;background:#fff}
@@ -168,49 +171,141 @@ li{margin:3px 0;text-align:justify}
 .tag{display:inline-block;font-size:10.5px;background:#e8f0f7;color:#14507a;border-radius:10px;padding:1px 8px;margin:1px}
 svg{max-width:100%;height:auto}
 .avoid{page-break-inside:avoid}
+h4{break-after:avoid;page-break-after:avoid}
+h3{break-after:avoid;page-break-after:avoid;border-right:4px solid #d9a441;padding-right:9px}
+table.deep{font-size:11.5px;line-height:1.75}
+table.deep td{padding:4px 7px}
+table.deep th{padding:5px 7px}
+thead{display:table-header-group}
+tr{page-break-inside:avoid;break-inside:avoid}
+table.ctx td:first-child{width:46%;background:#eaf2f8;font-weight:700;color:#0f2a44}
+sup.cite{font-size:8.5px;color:#14507a;line-height:0;padding-right:1px}
+ol{margin:6px 0;padding-right:22px}
+ol li{margin:3px 0;text-align:justify}
+ol.srclist{font-size:10px;color:#526273;line-height:1.6;direction:ltr;text-align:left;padding-left:22px;padding-right:0}
+ol.srclist li{margin:2px 0;text-align:left}
+ol.srclist .ltr{display:block}
+.marker{font-size:1px;color:transparent}
+.toc2 td{padding:3px 8px}
+.toc2 td:first-child{width:9%;text-align:center;font-weight:800;color:#14507a}
+.toc2 td:last-child{width:9%;text-align:center}
+bdi{unicode-bidi:isolate}
 """
+
+def fnum(x, d=1):
+    t = f"{x:,.{d}f}" if d else f"{int(round(x)):,}"
+    if d and t.endswith('0' * d):
+        t = t[:-(d + 1)]
+    return dr.fa(t.replace(',', '\u066c').replace('.', '\u066b'))
+
+def fa_ranges(ranks):
+    """[1,2,3,5] -> '۱ تا ۳ و ۵'."""
+    runs=[]
+    for r in sorted(ranks):
+        if runs and r==runs[-1][1]+1: runs[-1][1]=r
+        else: runs.append([r,r])
+    return ' و '.join(dr.fa(a) if a==b else f"{dr.fa(a)} تا {dr.fa(b)}" for a,b in runs)
+
+DEEP_RANKS=[c['rank'] for c in C if dr.load(c['rank'])]
+BRIEF_RANKS=[c['rank'] for c in C if c['rank'] not in DEEP_RANKS]
+
+def edition_note():
+    items=('پارامترهای کلیدی، تاریخچه، شرایط استحقاق و مسیرهای خروج، محاسبهٔ مزایا، ازکارافتادگی و بازماندگان، '
+           'شاخص‌سازی و مالیات، وضعیت مالی، حکمرانی، مناقشات و درس‌های سیاستی، همراه با فهرست شماره‌دار منابع هر فصل')
+    if not BRIEF_RANKS:
+        return f'در این ویرایش تفصیلی، هر ۴۰ فصل کشوری گسترش یافته است: {items}.'
+    return (f'در این ویرایش، فصل‌های کشوری {fa_ranges(DEEP_RANKS)} گسترش یافته‌اند: {items}. '
+            f'فصل‌های {fa_ranges(BRIEF_RANKS)} هنوز در قالب فشردهٔ ویرایش نخست‌اند و ارقام آن‌ها بازبینی نشده است.')
+
+def context_table(rank):
+    if rank not in CTX:
+        return ''
+    usd, gdp, gov, yr, pers, pyr, le, leyr = CTX[rank]
+    rows = [("هزینهٔ نظامی سالانه", f"{fnum(usd)} میلیارد دلار ({dr.fa(yr)})"),
+            ("هزینهٔ نظامی به GDP", f"{fnum(gdp, 2)}٪ ({dr.fa(yr)})"),
+            ("سهم هزینهٔ نظامی از مخارج دولت عمومی", f"{fnum(gov, 2)}٪ ({dr.fa(yr)})"),
+            ("پرسنل نیروهای مسلح (شامل شبه‌نظامی، برآورد IISS)", f"{fnum(pers, 0)} هزار نفر ({dr.fa(pyr)})"),
+            ("امید به زندگی در بدو تولد (کل جمعیت)", f"{fnum(le)} سال ({dr.fa(leyr)})")]
+    body = ''.join(f'<tr><td>{e(a)}</td><td>{e(b)}</td></tr>' for a, b in rows)
+    return ('<h4>شاخص‌های زمینه‌ای کشور</h4><table class="deep ctx">' + body + '</table>'
+            '<p class="small">منبع: بانک جهانی، World Development Indicators (برگرفته از SIPRI و IISS)، دریافت دسامبر ۲۰۲۶. امید به زندگی برای کل جمعیت است و امید به زندگی در سن خروج از خدمت بالاتر است.</p>')
+
+def sources_html(c, deep):
+    items = []
+    seen = set()
+    if deep:
+        for n, title, url in deep['_sources']:
+            seen.add(url.split('?')[0].rstrip('/'))
+            items.append(f'<li value="{n}"><bdi>{e(title)}</bdi><span class="ltr">{e(url)}</span></li>')
+    extra = [u for u in c['src'] if u.split('?')[0].rstrip('/') not in seen]
+    out = '<div class="src"><b>منابع منتخب و مستندات:</b>'
+    if items:
+        out += '<ol class="srclist">' + ''.join(items) + '</ol>'
+    if extra:
+        out += ('<p class="small">منابع تکمیلی ویرایش نخست:</p>' if items else '<br/>')
+        out += '<br/>'.join(f'<span class="ltr">{e(u)}</span>' for u in extra)
+    return out + '</div>'
 
 def country_html(c, idx):
     x=EXP.get(c['rank'],{})
+    deep=dr.load(c['rank'])
+    def d(name):
+        return dr.blocks(deep.get(name, [])) if deep else ''
+    def sec(title, *bodies):
+        body=''.join(b for b in bodies if b)
+        return f'<h3>{title}</h3>{body}' if body else ''
+    def p(t):
+        return f'<p>{e(t)}</p>' if t else ''
     rows=[("نام نهاد / صندوق",c['inst']),("مبنای قانونی",c['local']),("گونه نظام",c['typ']),("تأمین مالی",c['fin']),("اعضا و آمار کلیدی",c['members']),
-          ("سهم از GDP جهان (۲۰۲۶)", f"{float(c['gdp'].replace(',',''))/128000*100:.1f}٪ از GDP حدود ۱۲۸ تریلیونی جهان"),
+          ("سهم از GDP جهان (۲۰۲۶)", f"{fnum(float(c['gdp'].replace(',',''))/128000*100)}٪ از GDP حدود ۱۲۸ تریلیونی جهان"),
           ("خوشهٔ مالی", CLUSTER.get(c['rank'],"—")),
-          ("جایگاه نرخ جایگزینی ۲۵ساله", f"رتبهٔ {fa_num(REPL_RANK[c['rank']])} در میان ۴۰ کشور (مقدار: {c['repl25']:g}٪؛ میانهٔ ۴۰ کشور {MEDIAN_REPL:g}٪)")]
+          ("جایگاه نرخ جایگزینی ۲۵ساله", f"رتبهٔ {fa_num(REPL_RANK[c['rank']])} در میان ۴۰ کشور (مقدار: {fnum(float(c['repl25']))}٪؛ میانهٔ ۴۰ کشور {fnum(float(MEDIAN_REPL))}٪)")]
     snap=''.join(f'<tr><td>{e(k)}</td><td>{e(v)}</td></tr>' for k,v in rows)
-    srcs='<br/>'.join(f'<span class="ltr">{e(u)}</span>' for u in c['src'])
     share=float(c['gdp'].replace(',',''))/128000*100
     diff=float(c['repl25'])-MEDIAN_REPL
-    if diff>0: rel=f"{diff:g} واحد درصد بالاتر"
-    elif diff<0: rel=f"{abs(diff):g} واحد درصد پایین‌تر"
+    if diff>0: rel=f"{fnum(diff)} واحد درصد بالاتر"
+    elif diff<0: rel=f"{fnum(abs(diff))} واحد درصد پایین‌تر"
     else: rel="هم‌تراز"
-    comp=(f"نرخ جایگزینی تقریبی در ۲۵ سال خدمت این کشور {c['repl25']:g}٪ است و در ترتیب نزولی ۴۰ کشور در جایگاه {fa_num(REPL_RANK[c['rank']])} قرار می‌گیرد؛ یعنی {rel} از میانهٔ {MEDIAN_REPL:g}٪. "
-          f"اقتصاد این کشور با GDP نامی {e(c['gdp'])} میلیارد دلار، حدود {share:.1f}٪ از تولید جهان در ۲۰۲۶ را تشکیل می‌دهد ــ اما اندازهٔ اقتصاد، سخاوت مستمری را تعیین نمی‌کند؛ معماری صندوق و سن خروج تعیین‌کننده‌اند. خوشهٔ مالی: <b>{e(CLUSTER.get(c['rank'],'—'))}</b>.")
+    comp=(f"نرخ جایگزینی تقریبی در ۲۵ سال خدمت این کشور {fnum(float(c['repl25']))}٪ است و در ترتیب نزولی ۴۰ کشور در جایگاه {fa_num(REPL_RANK[c['rank']])} قرار می‌گیرد؛ یعنی {rel} از میانهٔ {fnum(float(MEDIAN_REPL))}٪. "
+          f"اقتصاد این کشور با GDP نامی {gdp_fa(c['gdp'])} میلیارد دلار، حدود {fnum(share)}٪ از تولید جهان در ۲۰۲۶ را تشکیل می‌دهد ــ اما اندازهٔ اقتصاد، سخاوت مستمری را تعیین نمی‌کند؛ معماری صندوق و سن خروج تعیین‌کننده‌اند. خوشهٔ مالی: <b>{e(CLUSTER.get(c['rank'],'—'))}</b>.")
+    params=sec('در یک نگاه: پارامترهای کلیدی', d('params'))
+    curve=dr.curve_svg(deep.get('curve', []), 'نرخ مستمری بر حسب سال خدمت') if deep else ''
+    curve=f'<figure>{curve}</figure>' if curve else ''
+    risk=(f'<div class="note"><b>ریسک و درس سیاستی:</b> {e(c["risk"])}<br/><span class="small">نرخ جایگزینی تقریبی در ۲۵ سال خدمت (در صورت تعریف‌پذیری فرمول DB): '
+          f'<b>{fnum(float(c["repl25"]))}٪</b> ــ برای نظام‌های DC این عدد «معادل تقریبی» است و در جدول تطبیقی با ستاره مشخص شده است.</span></div>')
+    body=[
+        f'<table class="snap">{snap}</table>',
+        params,
+        context_table(c['rank']),
+        sec('تصویر کلی نظام و جایگاه آن', p(x.get('o','')), d('forces')),
+        sec('تاریخچه، مبنای قانونی و اصلاحات', d('history'), f'<p><b>خلاصهٔ اصلاحات:</b> {e(c["past"])}</p>'),
+        sec('شرایط استحقاق، مسیر خدمت و خروج', p(c['cond']), p(x.get('c','')), d('eligibility')),
+        sec('فرمول مزایا و محاسبه', f'<div class="formula"><span class="gold">فرمول مزایا ـ</span> {e(c["formula"])}</div>', d('calc'), curve),
+        sec('مثال عددی: از حقوق مبنا تا مستمری اول', f'<div class="card">{e(x.get("w",""))}</div>' if x.get('w') else ''),
+        sec('ازکارافتادگی، بازماندگان و مزایای مکمل', d('disability')),
+        sec('شاخص‌سازی، مالیات و اشتغال پس از خدمت', d('indexation')),
+        sec('تأمین مالی و وضعیت مالی', p(c['contrib']), p(c['money']), p(x.get('f','')), d('finance')),
+        sec('نقش دولت و حکمرانی', p(c['gov']), d('governance')),
+        sec('اصلاحات در جریان، مناقشات و چشم‌انداز', p(c['future']), d('debates')),
+        sec('درس‌های سیاستی', d('lessons'), risk),
+        f'<div class="card"><b>خوانش تطبیقی:</b> {comp}</div>',
+        sources_html(c, deep),
+    ]
     return f"""
-<section class="country {'pagebreak' if idx%2==0 else ''}">
-<div class="country-head"><h2>فصل {fa_num(c['rank'])} ـ {e(c['fa'])} <span style="font-size:14px;color:#d9a441">({e(c['en'])})</span></h2>
-<div class="chips"><span class="chip">رتبهٔ GDP ‏{fa_num(c['rank'])} از ۴۰</span><span class="chip">GDP نامی ۲۰۲۶: {e(c['gdp'])} میلیارد دلار</span><span class="chip">{e(c['typ'].split('؛')[0][:52])}</span></div></div>
-<table class="snap">{snap}</table>
-<h3>تصویر کلی نظام و جایگاه آن</h3><p>{e(x.get('o',''))}</p>
-<h3>مسیر خدمت، خروج و حمایت‌های مکمل</h3><p>{e(c['cond'])}</p><p>{e(x.get('c',''))}</p>
-<div class="formula"><span class="gold">فرمول مزایا ـ</span> {e(c['formula'])}</div>
-<h3>مثال عددی: از حقوق مبنا تا مستمری اول</h3><div class="card">{e(x.get('w',''))}</div>
-<h3>مشارکت‌ها و جریان مالی</h3><p>{e(c['contrib'])}</p><p>{e(c['money'])}</p>
-<h3>خوانش مالی ارقام</h3><p>{e(x.get('f',''))}</p>
-<h3>نقش دولت و حکمرانی</h3><p>{e(c['gov'])}</p>
-<h3>اقدامات گذشته و اصلاحات</h3><p>{e(c['past'])}</p>
-<h3>برنامه‌های آتی</h3><p>{e(c['future'])}</p>
-<div class="note"><b>ریسک و درس سیاستی:</b> {e(c['risk'])}<br/><span class="small">نرخ جایگزینی تقریبی در ۲۵ سال خدمت (در صورت تعریف‌پذیری فرمول DB): <b>{c['repl25']:g}٪</b> ــ برای نظام‌های DC این عدد «معادل تقریبی» است و در جدول تطبیقی با ستاره مشخص شده است.</span></div>
-<div class="card"><b>خوانش تطبیقی:</b> {comp}</div>
-<div class="src"><b>منابع منتخب و مستندات:</b><br/>{srcs}</div>
+<section class="country pagebreak">
+<div class="country-head"><span class="marker">CHMARK{c['rank']:02d}</span><h2>فصل {fa_num(c['rank'])} ـ {e(c['fa'])} <span style="font-size:14px;color:#d9a441">({e(c['en'])})</span></h2>
+<div class="chips"><span class="chip">رتبهٔ GDP ‏{fa_num(c['rank'])} از ۴۰</span><span class="chip">GDP نامی ۲۰۲۶: {gdp_fa(c['gdp'])} میلیارد دلار</span><span class="chip">{e(c['typ'].split('؛')[0][:52])}</span></div></div>
+{''.join(body)}
 </section>"""
 
-def build():
+def build(page_map=None):
+    page_map = page_map or {}
     parts=[]
     # COVER
     parts.append(f"""<div class="cover"><div class="kicker">دائرةالمعارف تطبیقی ــ مطالعات راهبردی تأمین اجتماعی</div>
 <h1>صندوق‌های بازنشستگی<br/>نیروهای نظامی در ۴۰ اقتصاد برتر جهان</h1>
 <div class="sub">مطالعهٔ تطبیقی جامعِ ساختار صندوق‌ها، اقدامات مالی و گذشته، اعضا،<br/>برنامه‌های آتی و نقش دولت‌ها ــ با نمودارها، درختواره‌ها، فلوچارت‌ها و فرمول‌های بیمه‌ای</div>
-<div style="margin-top:14mm"><span class="badge">ویرایش توسعه‌یافتهٔ رسمی ــ ۲۰۲۶</span></div>
+<div style="margin-top:14mm"><span class="badge">ویرایش تفصیلی ــ دسامبر ۲۰۲۶</span></div>
 <div class="meta">چارچوب رتبه‌بندی: تولید ناخالص داخلی نامی ۲۰۲۶ ــ چشم‌انداز اقتصاد جهانی صندوق بین‌المللی پول (اکتبر ۲۰۲۶)<br/>پوشش: ۴۰ کشور نخست جهان &nbsp;|&nbsp; مبنا: قوانین، گزارش‌های مالی و ارزش‌گذاری‌های بیمه‌ای رسمی تا دسامبر ۲۰۲۶</div></div>""")
 
     # title page / شناسنامه
@@ -218,11 +313,11 @@ def build():
 <table>
 <tr><td style="width:26%;font-weight:bold;background:#eaf2f8">عنوان</td><td>صندوق‌های بازنشستگی نیروهای نظامی در ۴۰ اقتصاد برتر جهان: ساختار، تأمین مالی، اصلاحات و نقش دولت (مطالعه تطبیقی ـ دائرةالمعارف)</td></tr>
 <tr><td style="font-weight:bold;background:#eaf2f8">نوع سند</td><td>کتاب مرجع رسمی/اداری ــ فصل‌بندی دائرةالمعارفی با نمایه کشورها، جداول تطبیقی و پیوست منابع</td></tr>
-<tr><td style="font-weight:bold;background:#eaf2f8">وضعیت داده‌ها</td><td>مبتنی بر اسناد رسمی و گزارش‌های منتشرشده تا دسامبر ۲۰۲۶؛ موارد ناقص با برچسب «شکاف داده» مشخص شده‌اند و هیچ عددی بدون منبع در متن نیامده است. این ویرایش، نسخهٔ نخست را در سه لایه توسعه داده است: فصل‌های موضوعی با مثال‌های عددی کامل و جداول حساسیت؛ فصل ایران با تصویر وضع موجود ساتا و نقشهٔ راه چهارفازی؛ و هر فصل کشوری با چهار بخش تحلیلی تازه (تصویر کلی، مسیر خدمت و حمایت‌ها، مثال عددی قدم‌به‌قدم، خوانش مالی) به‌علاوهٔ «خوانش تطبیقی» خودکار شامل رتبهٔ نرخ جایگزینی در میان ۴۰ کشور، فاصله از میانه و سهم از GDP جهان.</td></tr>
+<tr><td style="font-weight:bold;background:#eaf2f8">وضعیت داده‌ها</td><td>مبتنی بر اسناد رسمی و گزارش‌های منتشرشده تا دسامبر ۲۰۲۶؛ موارد ناقص با برچسب «شکاف داده» مشخص شده‌اند. __EDITION_NOTE__</td></tr>
 <tr><td style="font-weight:bold;background:#eaf2f8">هشدار تفسیری</td><td>«نرخ جایگزینی در ۲۵ سال» برای مقایسه سریع است و برای نظام‌های DC یا مختلط تقریبی/معادل‌سازی‌شده است؛ عدد حقوقی هر کشور فقط فرمول درج‌شده در فصل همان کشور است.</td></tr>
 </table>
 <div class="note"><b>نحوهٔ ارجاع:</b> در پانوشت هر فصل، نشانی کامل منابع منتخب آمده است. فهرست یکپارچهٔ منابع در پیوست ب آمده تا کتاب بدون دسترسی برخط نیز قابل استناد و راستی‌آزمایی باشد.</div>
-<h2>فهرست مطالب</h2>""")
+<h2>فهرست مطالب</h2>""".replace('__EDITION_NOTE__',edition_note()))
     toc=[("۱","پیشگفتار و روش‌شناسی"),("۲","رتبه‌بندی ۴۰ اقتصاد برتر و جایگاه بازنشستگی نظامی"),("۳","گونه‌شناسی نظام‌ها: درختوارهٔ مدل‌ها"),("۴","مفاهیم و فرمول‌های بیمه‌ای صندوق"),("۵","فلوچارت چرخهٔ عمر صندوق و حکمرانی"),("۶","مقایسهٔ مالی و جداول تطبیقی"),("۷","نقش دولت در صندوق‌های بازنشستگی نظامی"),("۸","روندهای اصلاحی ۲۰۱۸ تا ۲۰۲۶"),("۹","درس‌ها و ملاحظات سیاستی"),("۱۰","دائرةالمعارف کشورها (فصل‌های ۱ تا ۴۰)"),("پیوست الف","واژه‌نامهٔ تخصصی"),("پیوست ب","فهرست منابع"),("پیوست ج","شکاف‌های داده و سطح اطمینان")]
     parts.append('<table class="toc">'+''.join(f'<tr><td>{e(a)}</td><td>{e(b)}</td></tr>' for a,b in toc)+'</table>')
     parts.append('<p class="small">فصل‌های کشورها به ترتیب رتبهٔ GDP ‏۲۰۲۶ تنظیم شده‌اند: آمریکا (۱) تا رومانی (۴۰). شمارهٔ فصل هر کشور با رتبهٔ آن یکسان است تا ارجاع متقابل جداول ممکن شود.</p>')
@@ -256,7 +351,7 @@ def build():
 
     # Ch2 ranking
     gdp_items=[(c['fa'], float(c['gdp'].replace(',',''))) for c in C[:15]]
-    rows=''.join(f"<tr><td>{fa_num(c['rank'])}</td><td><b>{e(c['fa'])}</b> <span class='small'>({e(c['en'])})</span></td><td>{e(c['gdp'])}</td><td>{e(c['inst'][:70])}…</td></tr>" for c in C)
+    rows=''.join(f"<tr><td>{fa_num(c['rank'])}</td><td><b>{e(c['fa'])}</b> <span class='small'>({e(c['en'])})</span></td><td>{gdp_fa(c['gdp'])}</td><td>{e(c['inst'][:70])}…</td></tr>" for c in C)
     parts.append(f"""<div class="pagebreak"></div><h2>فصل ۲ ـ رتبه‌بندی ۴۰ اقتصاد برتر و جایگاه بازنشستگی نظامی</h2>
 <p>چارچوب انتخاب کشورها، رتبه‌بندی GDP نامی ۲۰۲۶ صندوق بین‌المللی پول است. مجموع GDP جهان در این برآورد بیش از ۱۲۸ تریلیون دلار است. ایران در این رتبه‌بندی در جایگاه ۵۲ با GDP حدود ۳۱۲ میلیارد دلار قرار گرفته و خارج از دامنهٔ ۴۰ کشور است؛ با این حال فصل ۹، درس‌های سیاستی کتاب را برای سیاست‌گذار ایرانی صورت‌بندی می‌کند.</p>
 <figure>{hbar_chart('پانزده اقتصاد نخست جهان ـ GDP نامی ۲۰۲۶ (میلیارد دلار)', gdp_items, unit='', color='#14507a')}<figcaption>شکل ۳ ـ تمرکز اقتصادی در صدر جدول؛ با این حال «هزینه مستمری نظامی» لزوماً با GDP متناسب نیست (برای نمونه برزیل و هند).</figcaption></figure>
@@ -305,7 +400,7 @@ def build():
 <div class="formula"><span class="gold">فرمول ۶ ـ تعادل جریان نقدی PAYG:</span><br/>شکاف سالانه = مزایای پرداختی − (مشارکت عضو + مشارکت کارفرما + بازده سرمایه‌گذاری)<br/><span class="small" style="color:#cfe3f5">برزیل ۲۰۲۵: ۶۲٫۶ − ۹٫۶ = ۵۳ میلیارد رئال کسری (دولت پوشش می‌دهد)</span></div>
 <div class="formula"><span class="gold">فرمول ۷ ـ ارزش فعلی تعهد (نمونهٔ گسسته):</span><br/>PV = Σ<sub>t=1..T</sub> B<sub>t</sub> × <sub>t</sub>p<sub>x</sub> ÷ (1+r)<sup>t</sup><br/><span class="small" style="color:#cfe3f5">B مزیت سالانه، <sub>t</sub>p<sub>x</sub> احتمال بقا تا سال t، r نرخ تنزیل. تفاوت مفروضات r و رشد حقوق، منشأ اصلی اختلاف برآوردهای کسری است (تایوان و آمریکا).</span></div>
 <h3>شاخص‌سازی (Indexation) به‌عنوان سیاست مستقل</h3>
-<p>کشورها در شاخص‌سازی چهار الگو دارند: (۱) هم‌پایه‌سازی با حقوق فعالان (برزیلِ تاریخی، مکزیک، ایرلند، فیلیپین)؛ (۲) تورم/CPI (آمریکا COLA، بریتانیا، ژاپن)؛ (۳) گزینشی و بودجه‌ای (روسیه با ضریب کاهنده، فرانسه با انجماد ۲۰۲۶، ایتالیا با سقف)؛ (۴) مشروط به توان صندوق (هلند/ABP، استرالیا). شاخص‌سازی قوی بدون پیش‌تأمین، کسری را به نسل‌های آینده منتقل می‌کند.</p>""")
+<p>کشورها در شاخص‌سازی چهار الگو دارند: (۱) هم‌پایه‌سازی با حقوق فعالان (برزیلِ تاریخی، مکزیک، ایرلند، فیلیپین)؛ (۲) تورم/CPI (آمریکا COLA، بریتانیا، ژاپن)؛ (۳) گزینشی و بودجه‌ای (روسیه با ضریب کاهنده، ایتالیا با سقف، فرانسه با پیشنهادهای مکرر کم‌شاخص‌سازی)؛ (۴) مشروط به توان صندوق (هلند/ABP، استرالیا). شاخص‌سازی قوی بدون پیش‌تأمین، کسری را به نسل‌های آینده منتقل می‌کند.</p>""")
 
     parts.append("""<h3>سه مثال عددی کامل: جهش حقوق نهایی، میانگین‌گیری، و انباشت مشارکت‌معین</h3>
 <p>فرمول‌های فصل ۴ در خلأ خوانده می‌شوند؛ سه مثال زیر نشان می‌دهند چرا «مبنای حقوق» و «بازده انباشت» به همان اندازهٔ نرخ انباشت مهم‌اند.</p>
@@ -360,14 +455,15 @@ def build():
 <li><b>خوشهٔ گذار نسلی:</b> هلند (گذار ۲۰۲۷)، ایتالیا (مشارکتی کامل ۲۰۳۲)، استرالیا (بسته‌شدن DBها)، بلژیک (حذف سن ترجیحی). مشخصه: جبران گذار و ذخیرهٔ همبستگی.</li>
 <li><b>خوشهٔ حساب فردی:</b> سنگاپور، OYAK، LTAT، سوئد بخش ۱. مشخصه: شفافیت حساب، انتقال ریسک به فرد، نیاز به کفایت مشارکت کارفرما.</li></ul>""")
 
+    _q1,_med,_q3=statistics.quantiles([float(c['repl25']) for c in C],n=4)
     parts.append("""<h3>خوانش توزیع نرخ‌های جایگزینی: میانه، دو قطبی و استثناها</h3>
-<p>توزیع نرخ جایگزینی ۲۵ساله در ۴۰ کشور، میانه‌ای حدود ۶۰٪ دارد؛ یک‌چهارم پایین‌تر از ۵۰٪ و یک‌چهارم بالاتر از ۶۵٪ قرار می‌گیرند. اما میانگین این توزیع، داستان را کامل نمی‌کند، چون دو قلهٔ متفاوت دیده می‌شود: قلهٔ نظام‌های حقوق‌نهاییِ سخاوتمند (بنگلادش ۹۰٪ پیش از تبدیل، برزیل و کلمبیا ۸۵٪، امارات ۸۰٪) و قلهٔ نظام‌های میانگین‌گیری و DC (آلمان خام ۴۴٫۸٪، هلند ۴۷٪، سنگاپور ۴۰٪ معادل). کشور در قلهٔ بالا الزاماً «بهتر» نیست؛ در بیشتر موارد، قلهٔ بالا با کسری بودجه‌ای یا بدهی پنهان همراه است و قلهٔ پایین با سن خروج بالاتر یا حساب انفرادی جبران می‌شود.</p>
+<p>توزیع نرخ جایگزینی ۲۵ساله در ۴۰ کشور، میانه‌ای __MED__٪ دارد؛ یک‌چهارم پایینی __Q1__٪ یا کمتر و یک‌چهارم بالایی __Q3__٪ یا بیشتر دارند. اما میانگین این توزیع، داستان را کامل نمی‌کند، چون دو قلهٔ متفاوت دیده می‌شود: قلهٔ نظام‌های حقوق‌نهاییِ سخاوتمند (بنگلادش ۹۰٪ پیش از تبدیل، کلمبیا ۸۵٪، امارات ۸۰٪) و قلهٔ نظام‌های میانگین‌گیری و DC (آلمان خام ۴۴٫۸٪، هلند ۴۷٪، سنگاپور ۴۰٪ معادل). کشور در قلهٔ بالا الزاماً «بهتر» نیست؛ در بیشتر موارد، قلهٔ بالا با کسری بودجه‌ای یا بدهی پنهان همراه است و قلهٔ پایین با سن خروج بالاتر یا حساب انفرادی جبران می‌شود.</p>
 <table><tr><th>گروه نرخ ۲۵ساله</th><th>کشورها (نمونه)</th><th>سازوکار غالب</th><th>هشدار تفسیری</th></tr>
-<tr><td>۸۵ تا ۹۰٪</td><td>بنگلادش، برزیل، کلمبیا</td><td>حقوق نهایی/تمامیت یا شیب تند انباشت</td><td>بنگلادش پس از تبدیل ۵۰٪، ماهانه نصف می‌شود؛ برزیل با کسری ۵۳ میلیارد رئالی همراه است</td></tr>
-<tr><td>۶۵ تا ۸۰٪</td><td>چین، عربستان، امارات، اتریش، دانمارک، لهستان/رومانی/ویتنام/اسرائیل (۶۵٪)</td><td>شروع بالا یا انباشت ۲ تا ۳ درصدی</td><td>تفاوت مبنا (میانگین در برابر نهایی) از خود نرخ مهم‌تر است</td></tr>
-<tr><td>۵۵ تا ۶۳٫۵٪</td><td>آمریکا، فرانسه، اسپانیا، ژاپن، سوئد، روسیه (با ضریب)، ایتالیا، بلژیک، ایرلند</td><td>ترکیب سن، سابقه و فرمول‌های مختلط</td><td>عدد جدول برای مسیرهای ترکیبی، «معادل» است نه فرمول مستقیم</td></tr>
-<tr><td>۴۰ تا ۵۳٪</td><td>سنگاپور، آلمان، اندونزی، آفریقای جنوبی، هلند، کره، کانادا، هند، مالزی، تایلند، بریتانیا</td><td>میانگین‌گیری طول خدمت یا حساب انفرادی</td><td>کفایت پایین‌تر با سن خروج بالاتر و اشتغال دوم جبران می‌شود</td></tr></table>
-<p>برای استفادهٔ سیاستی از این جدول، سه احتیاط لازم است. نخست، نرخ‌های DC و هیبرید (سنگاپور، سوئد، استرالیا، ترکیه، سوئیس) معادل‌سازی آموزشی‌اند و با بازده واقعی هر فرد تغییر می‌کنند. دوم، نرخ ناخالص است و کسر مالیات، سلامت و کسور پس از بازنشستگی (نمونه: آرژانتین با کسر مداوم ۱۱٪، رومانی با CASS و مالیات بر بخش مازاد) در آن نیست. سوم، سن شروع پرداخت را باید کنار نرخ دید: ۶۵٪ از ۴۵سالگی (اسرائیل) با ۶۵٪ از ۶۰سالگی (بریتانیا CARE) از نظر هزینهٔ مادام‌العمر یکسان نیستند. فصل‌های کشوری این کتاب هر سه احتیاط را در بخش «مثال عددی» و «خوانش تطبیقی» اعمال کرده‌اند.</p>""")
+<tr><td>۸۵ تا ۹۰٪</td><td>بنگلادش، کلمبیا</td><td>حقوق نهایی/تمامیت یا شیب تند انباشت</td><td>بنگلادش پس از تبدیل ۵۰٪، ماهانه نصف می‌شود</td></tr>
+<tr><td>۶۵ تا ۸۰٪</td><td>چین، عربستان، امارات، دانمارک، برزیل (۷۱٪ سهمیه‌ای)، لهستان/رومانی/ویتنام (۶۵٪)</td><td>شروع بالا یا انباشت ۲ تا ۳ درصدی</td><td>تفاوت مبنا (میانگین در برابر نهایی) از خود نرخ مهم‌تر است</td></tr>
+<tr><td>۵۵ تا ۶۳٫۵٪</td><td>آمریکا، اسپانیا، ژاپن، سوئد، روسیه (با ضریب)، ایتالیا، بلژیک، اندونزی (از حقوق پایه)</td><td>ترکیب سن، سابقه و فرمول‌های مختلط</td><td>عدد جدول برای مسیرهای ترکیبی، «معادل» است نه فرمول مستقیم</td></tr>
+<tr><td>۴۰ تا ۵۳٪</td><td>سنگاپور، آلمان، آفریقای جنوبی، هلند، کره، کانادا، هند، مالزی، تایلند، فرانسه، بریتانیا، اسرائیل، ایرلند، اتریش</td><td>میانگین‌گیری طول خدمت یا حساب انفرادی</td><td>کفایت پایین‌تر با سن خروج بالاتر و اشتغال دوم جبران می‌شود</td></tr></table>
+<p>برای استفادهٔ سیاستی از این جدول، سه احتیاط لازم است. نخست، نرخ‌های DC و هیبرید (سنگاپور، سوئد، استرالیا، ترکیه، سوئیس) معادل‌سازی آموزشی‌اند و با بازده واقعی هر فرد تغییر می‌کنند. دوم، نرخ ناخالص است و کسر مالیات، سلامت و کسور پس از بازنشستگی (نمونه: آرژانتین با کسر مداوم ۱۱٪، رومانی با CASS و مالیات بر بخش مازاد) در آن نیست. سوم، سن شروع پرداخت را باید کنار نرخ دید: ۵۰٪ از حدود ۴۵سالگی (اسرائیل) با ۵۳٪ از ۶۰سالگی (بریتانیا CARE) را نمی‌توان فقط با مقایسهٔ درصدها سنجید؛ هزینهٔ مادام‌العمر به سن آغاز پرداخت بستگی دارد. فصل‌های کشوری این کتاب هر سه احتیاط را در بخش «مثال عددی» و «خوانش تطبیقی» اعمال کرده‌اند.</p>""".replace('__MED__',fnum(float(_med))).replace('__Q1__',fnum(float(_q1))).replace('__Q3__',fnum(float(_q3))))
 
     # Ch7 state role
     parts.append("""<div class="pagebreak"></div><h2>فصل ۷ ـ نقش دولت در صندوق‌های بازنشستگی نظامی</h2>
@@ -413,8 +509,8 @@ def build():
 <tr><td>۲. مبنای حقوق</td><td>گذار از آخرین حقوق به میانگین طول خدمت</td><td>بریتانیا CARE (۲۰۱۵)؛ رومانی (تا ۳۰۰ ماه، ۲۰۴۳)؛ هلند middelloon</td><td>چین/روسیه: مبنای حقوق جاری بدون میانگین‌گیری، جهش پایانی را حفظ می‌کند</td></tr>
 <tr><td>۳. نرخ مشارکت/هزینه</td><td>افزایش سهم عضو/کارفرما یا نرخ نمایشی</td><td>تایوان (۱۲٪→۱۸٪ با تزریق دولت)؛ عربستان (۹٪+۱۳٪)</td><td>برزیل (۷٫۵٪→۱۰٫۵٪ کافی نبود)؛ فیلیپین بدون مشارکت</td></tr>
 <tr><td>۴. ساختار و پیش‌تأمین</td><td>ساخت ذخیره، حساب فردی یا طرح هیبرید برای تازه‌واردان</td><td>آمریکا BRS (۲۰۱۸)؛ آلمان صندوق ذخیره؛ هلند SPR (۲۰۲۷)؛ سنگاپور SAVER</td><td>هند Agnipath: حذف مسیر مستمری، با بازطراحی ۲۰۲۶ برگشت‌پذیر شد</td></tr>
-<tr><td>۵. شاخص‌سازی</td><td>پیوند قاعده‌مند به تورم/حقوق با سقف توان صندوق</td><td>هلند (مشروط به پوشش)؛ آمریکا COLA</td><td>فیلیپین/برزیل: هم‌پایه‌سازی خودکار؛ فرانسه: انجماد مقطعی ۲۰۲۶</td></tr></table>
-<p><b>توالی درست اصلاح</b> در تجربه‌های موفق، معکوسِ وسوسهٔ سیاستمداران است: نخست اندازه‌گیری و انتشار تعهد، سپس اصلاح مبنا و سن با تقویم بلندمدت، آن‌گاه ساخت ذخیره برای نسل جدید، و در پایان قاعده‌مند کردن شاخص‌سازی. برعکس، شروع از انجماد مستمری یا افزایش نرخ مشارکت بدون اندازه‌گیری، ــ الگوی فرانسه در ۲۰۲۶ و برزیل در ۲۰۱۹ ــ کسری پنهان را به سال بعد منتقل می‌کند.</p>""")
+<tr><td>۵. شاخص‌سازی</td><td>پیوند قاعده‌مند به تورم/حقوق با سقف توان صندوق</td><td>هلند (مشروط به پوشش)؛ آمریکا COLA</td><td>فیلیپین/برزیل: هم‌پایه‌سازی خودکار؛ فرانسه: پیشنهاد انجماد ۲۰۲۶ و کم‌شاخص‌سازی ۲۰۲۷</td></tr></table>
+<p><b>توالی درست اصلاح</b> در تجربه‌های موفق، معکوسِ وسوسهٔ سیاستمداران است: نخست اندازه‌گیری و انتشار تعهد، سپس اصلاح مبنا و سن با تقویم بلندمدت، آن‌گاه ساخت ذخیره برای نسل جدید، و در پایان قاعده‌مند کردن شاخص‌سازی. برعکس، شروع از انجماد مستمری یا افزایش نرخ مشارکت بدون اندازه‌گیری (مانند پیشنهاد انجماد فرانسه در ۲۰۲۶ که رد شد، یا اصلاح برزیل در ۲۰۱۹) کسری پنهان را به سال بعد منتقل می‌کند.</p>""")
 
     # Ch9 lessons for Iran
     parts.append("""<div class="pagebreak"></div><h2>فصل ۹ ـ درس‌ها و ملاحظات سیاستی (با تمرکز بر قابل انتقال به ایران)</h2>
@@ -424,7 +520,7 @@ def build():
 <li><b>تفکیک سه صندوق مفهومی:</b> (الف) مزیت پایهٔ DB بودجه‌ای برای تعهدات گذشته، (ب) صندوق ذخیرهٔ پیش‌تأمین برای تعهدات در حال انباشت با ارزش‌گذاری سالانه، (ج) حساب انفرادی مکمل (DC) برای تازه‌واردان ــ الگوی آمریکا/کانادا/هلند.</li>
 <li><b>سن و سابقهٔ پلکانی:</b> به‌جای تغییر ناگهانی، تقویم بلندمدت افزایش سن رتبی (الگوی ژاپن ۲۰۲۸–۲۰۳۲، بلژیک از ۲۰۲۷، ویتنام ۲۰۲۴) با جبران نسلی شفاف.</li>
 <li><b>مبنای میانگین‌گیری طول خدمت:</b> گذار از «آخرین حقوق» به میانگین چندساله/طول خدمت (بریتانیا CARE، هلند middelloon، رومانی) برای کنترل جهش‌های پایانی و عدالت بین‌نسلی.</li>
-<li><b>شاخص‌سازی قاعده‌مند:</b> پیوند پیش‌اعلام‌شده به CPI/حقوق با سقف توان صندوق، به‌جای انجمادهای مقطعی (فرانسه ۲۰۲۶) یا وعده‌های نامحدود هم‌پایه‌سازی (برزیل).</li></ul>
+<li><b>شاخص‌سازی قاعده‌مند:</b> پیوند پیش‌اعلام‌شده به CPI/حقوق با سقف توان صندوق، به‌جای انجمادهای مقطعی یا وعده‌های نامحدود هم‌پایه‌سازی (برزیل).</li></ul>
 <h3>۲) حکمرانی و شفافیت</h3>
 <ul>
 <li>انتشار سالانهٔ هم‌زمانِ مبنای حسابداری و بیمه‌ای (درس آمریکا) و صورت تطبیق کسری.</li>
@@ -452,7 +548,11 @@ def build():
 <p class="small">منابع بخش ایران: https://www.solh.ir/regulation/6/815 ‏(اساسنامهٔ ساتا)؛ https://eghtesad.sndu.ac.ir/article_3015.html ‏(پژوهش اصلاح نظام بازنشستگی نیروهای مسلح)؛ https://www.khabaronline.ir/news/1649684 ‏(گزارش ۱۴۰۱ تعداد بازنشستگان و مستمری دختران مجرد).</p>""")
 
     # Countries
-    parts.append('<h2>فصل ۱۰ ـ دائرةالمعارف کشورها</h2><p>هر فصل کشور با همان شمارهٔ رتبهٔ GDP تنظیم شده است. برای هر کشور: تصویر کلی نظام و جایگاه آن، جدول مشخصات (نهاد، مبنای قانونی، گونه، تأمین مالی، اعضا، سهم از GDP جهان و خوشهٔ مالی)، مسیر خدمت و خروج و حمایت‌های مکمل، فرمول مزایا با مثال عددی قدم‌به‌قدم، مشارکت‌ها و جریان مالی با خوانش مالی ارقام، نقش دولت و حکمرانی، اصلاحات گذشته، برنامه‌های آتی، ریسک و درس سیاستی، خوانش تطبیقی (جایگاه نرخ جایگزینی در میان ۴۰ کشور) و منابع منتخب.</p>')
+    toc_rows=''.join(f'<tr><td>{fa_num(c["rank"])}</td><td>{e(c["fa"])} <span class="small">({e(c["en"])})</span></td><td>{fa_num(page_map.get(c["rank"], "—"))}</td></tr>' for c in C)
+    scope=('و ساختاری یکسان دارد' if not BRIEF_RANKS else f'است. فصل‌های {fa_ranges(DEEP_RANKS)} ساختاری یکسان دارند')
+    tail=('' if not BRIEF_RANKS else f' فصل‌های {fa_ranges(BRIEF_RANKS)} فشرده‌ترند و هنوز به این ساختار درنیامده‌اند.')
+    parts.append(f'<div class="pagebreak"></div><h2>فصل ۱۰ ـ دائرةالمعارف کشورها</h2><p>هر فصل کشور با همان شمارهٔ رتبهٔ GDP تنظیم شده {scope}: مشخصات و پارامترهای کلیدی، شاخص‌های زمینه‌ای (هزینهٔ نظامی، پرسنل، امید به زندگی)، تصویر کلی و نیروهای مشمول، تاریخچه و اصلاحات، شرایط استحقاق و مسیرهای خروج، فرمول و محاسبهٔ تفصیلی با مثال عددی، ازکارافتادگی و بازماندگان، شاخص‌سازی و مالیات، تأمین مالی و وضعیت مالی، حکمرانی، مناقشات و چشم‌انداز، درس‌های سیاستی، خوانش تطبیقی و منابع. اعداد داخل کروشه، شمارهٔ منبع در فهرست پایان همان فصل‌اند.{tail}</p>'
+                 '<table class="toc2"><tr><th>فصل</th><th>کشور</th><th>صفحه</th></tr>'+toc_rows+'</table>')
     for i,c in enumerate(C):
         parts.append(country_html(c,i))
 
@@ -464,7 +564,7 @@ def build():
     ("CARE / Middelloon","انباشت بر مبنای میانگین دستمزد طول خدمت (بریتانیا/هلند)."),
     ("Vesting","تعلق قطعی تدریجی به مزیت انباشته بر اساس سنوات."),
     ("Annuity factor / ضریب تبدیل","ضریب تبدیل انباشته به مستمری سالانه بر اساس سن (ایتالیا)."),
-    ("Harmonisation / همینگ‌سازی","گذار نظام نظامی به قواعد عمومی (اتریش، اسپانیا، بلژیک)."),
+    ("Harmonisation / هماهنگ‌سازی","گذار نظام نظامی به قواعد عمومی (اتریش، اسپانیا، بلژیک)."),
     ("Cliff vesting / پرتگاه استحقاق","پدیدارشدن ناگهانی استحقاق در نقطهٔ سابقه (معمولاً ۲۰ سال)؛ پیش از آن تقریباً هیچ و پس از آن مستمری فوری کامل."),
     ("Bridge pension / مستمری پل","پرداخت موقت میان خروج زودهنگام و سن عمومی بازنشستگی (اسرائیل تا ۶۰، ژاپن تا ۶۵، سوئد ۶۱ تا ۶۵)."),
     ("Commutation / تبدیل","تبدیل بخشی از مستمری ماهانه به سرمایهٔ یکجا با نرخ تبدیل ثابت (بنگلادش: ۵۰٪ با ضریب ۲۳۰)."),
@@ -496,17 +596,37 @@ def build():
     html_doc=f"<!DOCTYPE html><html lang='fa' dir='rtl'><head><meta charset='utf-8'><title>صندوق‌های بازنشستگی نظامی در ۴۰ اقتصاد برتر جهان</title><style>{CSS}</style></head><body>{''.join(parts)}</body></html>"
     (ROOT/'book.html').write_text(html_doc, encoding='utf-8')
     print('HTML written', len(html_doc))
-    # PDF via playwright
+    pdf=ROOT/'Military_Pensions_Encyclopedia_40_Countries_FA.pdf'
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        b=p.chromium.launch()
+        kw={}
+        if os.environ.get('CHROMIUM_PATH'):
+            kw['executable_path']=os.environ['CHROMIUM_PATH']
+            kw['args']=['--no-sandbox','--no-zygote','--single-process','--font-render-hinting=none']
+        b=p.chromium.launch(**kw)
         pg=b.new_page(viewport={'width':1200,'height':1600})
         pg.goto('file://'+str(ROOT/'book.html'))
-        pg.wait_for_timeout(2500)
+        pg.evaluate('document.fonts.ready')
+        pg.wait_for_timeout(1500)
         pg.emulate_media(media='print')
-        pg.pdf(path=str(ROOT/'Military_Pensions_Encyclopedia_40_Countries_FA.pdf'), format='A4', print_background=True, margin={'top':'18mm','bottom':'20mm','left':'16mm','right':'16mm'})
+        pg.pdf(path=str(pdf), format='A4', print_background=True, outline=True, tagged=True, margin={'top':'18mm','bottom':'20mm','left':'16mm','right':'16mm'})
         b.close()
     print('PDF done')
+    return pdf
+
+def find_chapter_pages(pdf):
+    import pymupdf
+    found={}
+    with pymupdf.open(pdf) as doc:
+        for i, page in enumerate(doc):
+            for m in re.findall(r'CHMARK(\d\d)', page.get_text()):
+                found.setdefault(int(m), i+1)
+    return found
 
 if __name__=='__main__':
-    build()
+    first=build()
+    pages=find_chapter_pages(first)
+    if pages:
+        second=build(pages)
+        assert find_chapter_pages(second)==pages, 'page numbers moved between passes'
+        print('chapters', len(pages), 'first', min(pages.values()), 'last', max(pages.values()))
